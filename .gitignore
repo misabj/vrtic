@@ -39,3 +39,18 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local data (database, uploaded images)
+/data/
+/deploy/
+/test-results/
+/playwright-report/
+!.env.example
+
+# local browser-automation artifacts
+/.playwright-mcp/
+/live-data/
+pass.txt
+
+# photos of the kindergarten (children): kept out of the public repository
+/seed-images/

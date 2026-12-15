@@ -1,36 +1,86 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Mala višnja – sajt vrtića
 
-## Getting Started
+Sajt privatne predškolske ustanove „Mala višnja" sa administracijom za vesti, galeriju, grupe i upis, stranice, tim, cene, dnevni raspored, slike i podešavanja.
 
-First, run the development server:
+**Tehnologija:** Next.js 16 (App Router, Cache Components), React 19, TypeScript, Tailwind CSS 4, SQLite (`node:sqlite`) preko Drizzle ORM, sharp za slike (WebP), Tiptap editor, Zod validacija.
+
+## Pokretanje lokalno
+
+Potrebno: Node.js 24 ili noviji.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local      # upišite svoju ADMIN_PASSWORD (najmanje 10 znakova)
+npm run seed                    # baza, prvi administrator, tekstovi i slike sa starog sajta
+npm run dev                     # http://localhost:3000, administracija na /admin
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Fotografije za seed (`seed-images/`) nisu u repozitorijumu, jer su na njima deca. Pre `npm run seed` kopiraj ih u taj folder.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`npm run seed -- --reset` briše sav sadržaj i ponovo ga puni (korisnici ostaju).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Promenljive okruženja
 
-## Learn More
+| Naziv | Opis |
+|---|---|
+| `DATA_DIR` | Folder za bazu (`malavisnja.sqlite`) i otpremljene slike (`uploads/`). Na serveru mora biti **van foldera aplikacije**. |
+| `SITE_URL` | Javna adresa sajta (sitemap, Open Graph). |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Prvi administrator. Pravi se samo kada u bazi nema nijednog korisnika (seed ili prva prijava). |
+| `NOTIFY_EMAIL` | Nije obavezno. Adresa na koju stižu poruke sa sajta (preko `sendmail` na hostingu). |
 
-To learn more about Next.js, take a look at the following resources:
+## Provere
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run typecheck
+npm run lint
+npm test            # unit testovi (Vitest)
+npm run test:e2e    # Playwright: javne stranice, prijava, vesti, raspored (koristi .env.local)
+npm run build
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Kako radi keš
 
-## Deploy on Vercel
+Javne stranice su unapred napravljene (statične) i čuvaju se do 1 dan. Svaka izmena u administraciji ih odmah osvežava. Ako nešto ipak deluje staro (npr. posle ručne izmene baze), na stranici **Pregled** u administraciji postoji dugme **Osveži sajt**.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Postavljanje na cPanel (Setup Node.js App)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Prvi put
+
+1. Napravite paket (zgrada se pravi iz lokalne baze):
+   ```bash
+   npm run pack -- --with-data --site https://malavisnja.com
+   ```
+   Nastaju `deploy/malavisnja-app.zip` (aplikacija sa Linux verzijom sharp-a) i `deploy/malavisnja-data.zip` (baza bez korisnika i poruka + slike).
+2. U cPanelu, **Setup Node.js App → Create Application**: Node.js 24+, *Application root* npr. `malavisnja-app`, *Application URL* domen, *Startup file* `server.js`.
+3. Promenljive okruženja u istom ekranu: `NODE_ENV=production`, `DATA_DIR=/home/<korisnik>/malavisnja-data`, `SITE_URL=https://malavisnja.com`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (jaka lozinka), po želji `NOTIFY_EMAIL`.
+4. U **File Manager**: otpremite `malavisnja-app.zip` u folder aplikacije i raspakujte; `malavisnja-data.zip` raspakujte u folder iz `DATA_DIR`.
+5. **Restart** aplikacije u cPanelu. Prijavite se na `/admin` sa `ADMIN_EMAIL`/`ADMIN_PASSWORD`, promenite lozinku u **Moj nalog**, pa obrišite `ADMIN_PASSWORD` iz cPanela.
+
+### Sledeće verzije
+
+Podaci za FTP stoje u `C:\Users\<korisnik>\malavisnja-ftp.txt` (netrc format: `machine`, `login`, `password`).
+
+```bash
+npm run deploy:test        # test adresa malavisnja.pcn.rs (Google je ne indeksira)
+```
+
+Skripta preuzme aktuelnu bazu sa servera (da unapred napravljene stranice odgovaraju sadržaju), napravi build, otpremi kod (`.next`, `server.js`), **obriše `app/.next/server/route-cache`** (Next tu na serveru čuva stranice i inače bi nastavio da šalje staru verziju) i dodirne `tmp/restart.txt`. Ako sajt i dalje prikazuje staru verziju: **cPanel → Setup Node.js App → Restart**. Posle promene zavisnosti dodajte `-- --full` (otprema i `node_modules`).
+
+### Zamena baze bez SSH-a
+
+Otpremite novu bazu kao `DATA_DIR/malavisnja.sqlite.next` i restartujte aplikaciju: pri prvom pristupu bazi aplikacija je preuzima, a staru čuva kao `malavisnja.sqlite.bak-<vreme>`.
+
+### Bolje fotografije
+
+`npm run refresh-images` (sa `DATA_DIR` na kopiju baze) zamenjuje slike iz `seed-images/` koje su veće od sačuvanih i dodaje nove, bez diranja ostalog sadržaja.
+
+Redosled za živi sajt:
+1. Preuzmi živu bazu u `live-data/`.
+2. Pokreni `DATA_DIR=live-data npm run refresh-images`.
+3. Pošalji nove fajlove iz `deploy/image-changes.json` u `data/uploads/`, a bazu kao `data/malavisnja.sqlite.next`.
+4. Pokreni `node scripts/deploy-ftp.mjs --site … --noindex --skip-download`. Build se pravi iz iste baze, pa stranice odmah pokazuju na nove slike.
+5. Klikni Restart u cPanelu, pa obriši stare fajlove.
+
+### Rezervna kopija
+
+Sav sadržaj je u `DATA_DIR` (baza + `uploads/`). Dovoljno je povremeno preuzeti taj folder.
