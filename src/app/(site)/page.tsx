@@ -17,7 +17,7 @@ import {
 } from "@/server/content/queries";
 
 export default async function HomePage() {
-  const [settings, heroImage, groups, schedule, posts, photos, space] = await Promise.all([
+  const [settings, heroImage, groups, schedule, posts, recentPhotos, space] = await Promise.all([
     getSettings(),
     getHomeHero(),
     getAgeGroups(),
@@ -27,6 +27,7 @@ export default async function HomePage() {
     getPage("vrtic-i-jasle"),
   ]);
   const { home, contact, site } = settings;
+  const photos = recentPhotos.map((p) => p.image);
 
   return (
     <>
@@ -154,10 +155,17 @@ export default async function HomePage() {
               action={{ href: "/galerija", label: "Sve fotografije" }}
             />
             <div className="grid auto-rows-[9rem] grid-cols-2 gap-3 sm:auto-rows-[11rem] sm:grid-cols-4 sm:gap-4">
-              {photos.slice(0, 5).map((photo, i) => (
-                <div key={photo.id} className={`overflow-hidden rounded-3xl ${i === 0 ? "col-span-2 row-span-2" : ""}`}>
-                  <Picture image={photo} sizes={i === 0 ? "(min-width: 640px) 50vw, 92vw" : "(min-width: 640px) 25vw, 45vw"} fill />
-                </div>
+              {recentPhotos.slice(0, 5).map(({ image, albumSlug }, i) => (
+                <Link
+                  key={image.id}
+                  href={`/galerija/${albumSlug}`}
+                  aria-label={`Otvori album: ${image.alt || "fotografije"}`}
+                  className={`group relative block overflow-hidden rounded-3xl focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-cherry ${i === 0 ? "col-span-2 row-span-2" : ""}`}
+                >
+                  <div className="relative h-full w-full transition-transform duration-500 group-hover:scale-[1.04]">
+                    <Picture image={image} sizes={i === 0 ? "(min-width: 640px) 50vw, 92vw" : "(min-width: 640px) 25vw, 45vw"} fill />
+                  </div>
+                </Link>
               ))}
             </div>
           </div>

@@ -290,18 +290,22 @@ export async function getAlbum(slug: string): Promise<AlbumContent | null> {
 }
 
 /** A handful of recent photos across albums for the home page. */
-export async function getRecentPhotos(limit = 8): Promise<MediaImage[]> {
+/** Photos from published albums, each with the slug of its album (the home page links to it). */
+export async function getRecentPhotos(limit = 8): Promise<{ image: MediaImage; albumSlug: string }[]> {
   "use cache";
   tagContent();
   const rows = await getDb()
-    .select({ mediaId: schema.albumPhotos.mediaId })
+    .select({ mediaId: schema.albumPhotos.mediaId, albumSlug: schema.albums.slug })
     .from(schema.albumPhotos)
     .innerJoin(schema.albums, eq(schema.albums.id, schema.albumPhotos.albumId))
     .where(eq(schema.albums.published, true))
     .orderBy(asc(schema.albums.sort), asc(schema.albumPhotos.sort))
     .limit(limit);
   const map = await loadMediaMap(rows.map((r) => r.mediaId));
-  return rows.flatMap((r) => (map.get(r.mediaId) ? [map.get(r.mediaId)!] : []));
+  return rows.flatMap((r) => {
+    const image = map.get(r.mediaId);
+    return image ? [{ image, albumSlug: r.albumSlug }] : [];
+  });
 }
 
 function safeStringArray(json: string): string[] {
