@@ -46,7 +46,7 @@ export function Hero({ title, text, image, phone, enrollmentOpen }: Props) {
           </div>
         </div>
 
-        <div className="relative mx-auto w-full max-w-xl lg:max-w-none">
+        <div className="relative mx-auto mt-12 w-full max-w-xl sm:mt-14 lg:mt-0 lg:max-w-none">
           <div className="absolute -inset-6 -z-10 rounded-[var(--radius-blob)] bg-blossom" aria-hidden />
           <div className="relative aspect-[4/3.4] overflow-hidden rounded-[var(--radius-blob)] shadow-[0_30px_60px_-30px_rgba(142,16,39,0.45)]">
             {image ? (
