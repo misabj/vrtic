@@ -5,7 +5,7 @@ import { and, count, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/server/db";
 import { requireAdmin, requireUser } from "@/server/auth/session";
-import { hashPassword } from "@/server/auth/password";
+import { hashPassword, verifyPassword } from "@/server/auth/password";
 import { invalid, saved, str } from "@/server/admin/form";
 import type { ActionState } from "./types";
 
@@ -92,4 +92,29 @@ export async function updateOwnProfile(_prev: ActionState, formData: FormData): 
   await getDb().update(schema.users).set({ name: parsed.data.name, updatedAt: new Date() }).where(eq(schema.users.id, me.id));
   revalidatePath("/admin", "layout");
   return saved("Ime je sačuvano.");
+}
+
+const emailSchema = z.object({
+  email: z.string().trim().toLowerCase().email("Upišite ispravnu e-mail adresu.").max(120),
+  current: z.string().min(1, "Upišite trenutnu lozinku."),
+});
+
+/** Changes the e-mail used to sign in; the current password confirms it is really the account owner. */
+export async function changeOwnEmail(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const me = await requireUser();
+  const parsed = emailSchema.safeParse({ email: str(formData, "email"), current: formData.get("current") });
+  if (!parsed.success) return invalid(parsed.error);
+  const db = getDb();
+  const [user] = await db.select({ passwordHash: schema.users.passwordHash }).from(schema.users).where(eq(schema.users.id, me.id));
+  if (!user || !(await verifyPassword(parsed.data.current, user.passwordHash))) {
+    return { ok: false, error: "Trenutna lozinka nije tačna.", fieldErrors: { current: "Lozinka nije tačna." }, savedAt: Date.now() };
+  }
+  const [taken] = await db
+    .select({ id: schema.users.id })
+    .from(schema.users)
+    .where(and(eq(schema.users.email, parsed.data.email), ne(schema.users.id, me.id)));
+  if (taken) return { ok: false, error: "Ova e-mail adresa je već zauzeta.", fieldErrors: { email: "Adresa je zauzeta." }, savedAt: Date.now() };
+  await db.update(schema.users).set({ email: parsed.data.email, updatedAt: new Date() }).where(eq(schema.users.id, me.id));
+  revalidatePath("/admin", "layout");
+  return saved(`E-mail za prijavu je sada ${parsed.data.email}.`);
 }
